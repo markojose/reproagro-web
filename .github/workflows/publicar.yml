@@ -1,0 +1,49 @@
+name: Compilar, unir y publicar
+
+on:
+  push:
+    branches: [main, master, 'claude/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unir los cambios con la rama principal (todavía sin subir)
+        if: startsWith(github.ref_name, 'claude/')
+        shell: bash
+        env:
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git checkout -B "$PRINCIPAL" "origin/$PRINCIPAL"
+          git merge --no-edit "$GITHUB_SHA"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: |
+          npm install
+        working-directory: reproagro-web
+      - run: |
+          npm run build
+        working-directory: reproagro-web
+
+      - name: Subir la unión a la rama principal
+        if: startsWith(github.ref_name, 'claude/')
+        shell: bash
+        env:
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: git push origin "HEAD:$PRINCIPAL"
